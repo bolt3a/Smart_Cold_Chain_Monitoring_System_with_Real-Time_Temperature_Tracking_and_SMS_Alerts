@@ -1,0 +1,180 @@
+#include <HTTPClient.h>
+#include <WiFi.h>
+#include <ArduinoJson.h>
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+
+// Set LCD address (e.g., 0x27 or 0x3F) and size (16 columns, 2 rows)
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+int temp = 34;
+int t;
+int a, b, count,k;
+String cd;
+
+String lattitude_1, longitude_1;
+String sensor1_status;
+String sensor2_status;
+String sensor3_status;
+String sensor4_status;
+String sensor5_status;
+String sensor6_status;
+String sensor7_status;
+String sensor8_status;
+String sms_status;
+void setup() {
+  Serial.begin(9600);
+  Serial2.begin(9600);
+  lcd.begin();
+  lcd.backlight();
+  pinMode(temp, INPUT);
+
+  WiFi.begin("iotbegin026", "iotbegin026");
+  while (WiFi.status() != WL_CONNECTED) {
+    lcd.setCursor(0, 0);
+    lcd.print("connect to WIFI    ");
+    lcd.setCursor(0, 1);
+    lcd.print(" iotbegin026");
+    Serial.println("Waiting for Wi-Fi connection");
+  }
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("  TEMPERATURE   ");
+  lcd.setCursor(0, 1);
+  lcd.print("   MONITORING    ");
+  delay(4000);
+  lcd.clear();
+}
+
+void loop() {
+
+  if (Serial.available()) {
+    cd = Serial.readString();
+    Serial.println(cd);
+    if (cd == "530264C91EE2") {
+      lcd.setCursor(0, 0);
+      lcd.print(" MANUFACTURER    ");
+      delay(3000);
+      lcd.clear();
+      k = 1;
+      sensor1_status = " MANUFACTURER";
+    }
+    else if (cd == "54002449C2FB") {
+      lcd.setCursor(0, 0);
+      lcd.print(" CONSUMER   ");
+      delay(3000);
+      lcd.clear();
+      k = 1;
+      sensor1_status = " CONSUMER";
+    }
+    else if (cd == "3500649E7EB1") {
+      lcd.setCursor(0, 0);
+      lcd.print(" RETAILER   ");
+      delay(3000);
+      lcd.clear();
+      k = 1;
+      sensor1_status = " RETAILER ";
+    }
+    else if (cd == "530264CC8E77") {
+      lcd.setCursor(0, 0);
+      lcd.print(" WHOLESALER   ");
+      delay(3000);
+      lcd.clear();
+      k = 1;
+      sensor1_status = " WHOLESALER";
+    }
+  }
+    if (k == 1) {
+      t = analogRead(temp) / 72;
+
+      Serial.print("T ");
+      Serial.println(t);
+
+      a = t;
+      lcd.setCursor(0, 0);
+      lcd.print("T:");
+      lcd.print(a);
+      if (a >= 33) {
+        sensor2_status = "T: " + String(a) + " TEMPERATURE ABNORMAL ";
+        lcd.setCursor(0, 1);
+        lcd.print(" TEMPERATURE ABNORMAL ");
+        location();
+        tem();
+      } else {
+        sensor2_status = "T: " + String(a) + " TEMPERATURE NORMAL ";
+        lcd.setCursor(0, 1);
+        lcd.print("                          ");
+        sensor3_status= "     ";
+      }
+                                                               
+      iot();
+
+      delay(1000);
+    }
+  }
+  void iot() {
+    DynamicJsonDocument jsonBuffer(JSON_OBJECT_SIZE(3) + 300);
+    JsonObject root = jsonBuffer.to<JsonObject>();
+    root["sensor1"] = sensor1_status;
+    root["sensor2"] = sensor2_status;
+    root["sensor3"] = sensor3_status;
+    root["sensor4"] = sensor4_status;
+    root["sensor5"] = sensor5_status;
+    root["sensor6"] = sensor6_status;
+    root["sensor7"] = sensor7_status;
+    root["sensor8"] = sensor8_status;
+    root["sms"] = sms_status;
+    String json;
+    serializeJson(jsonBuffer, json);
+    if (sensor1_status != "null") {
+      HTTPClient http;  //Declare object of class HTTPClient
+      http.begin("http://iotbegineer.com/api/sensors");
+      http.addHeader("username", "iotbegin026");  //Specify content-type header
+      http.addHeader("Content-Type", "application/json");
+      int httpCode = http.POST(json);     //Send the request
+      String payload = http.getString();  //Get the response payload
+      http.end();                         //Close connection
+    }
+  }
+  void location() {
+    HTTPClient http;
+    http.begin("http://iotbegineer.com/api/locations");  //Specify request destination
+    http.addHeader("username", "iotbegin007");           //Specify content-type header
+    int httpCode_string = http.GET();
+    String payload_string = http.getString();  //Get the response payload
+    http.end();                                //Close connection
+    StaticJsonDocument<300> parseserial_string;
+    deserializeJson(parseserial_string, payload_string);
+    JsonObject serial_string = parseserial_string["data"][0];
+    String lattitude = serial_string["latitude"];
+    String longitude = serial_string["longitude"];
+
+    if (lattitude == "null") {
+      lattitude_1 = " lat: 13.044 ";
+      longitude_1 = " long: 80.212 ";
+    } else {
+      lattitude_1 = " lat: " + lattitude;
+      longitude_1 = " long: " + longitude;
+    }
+    sensor3_status = lattitude_1 + longitude_1;
+    //delay(500);
+  }
+  void tem() {
+    Serial.println(" TEMPERATURE ABNORMAL ");
+    Serial2.println("AT+CMGF=1");
+    delay(1000);
+    Serial2.println("AT+CMGS=\"+919188722735\"\r");
+    delay(1000);
+    Serial2.println(sensor2_status);
+    delay(1000);
+    Serial2.println((char)26);
+    delay(5000);
+
+    Serial2.println("AT+CMGF=1");
+    delay(1000);
+    Serial2.println("AT+CMGS=\"+919188722735\"\r");
+    delay(1000);
+    Serial2.println(sensor3_status);
+    delay(1000);
+    Serial2.println((char)26);
+    delay(5000);
+  }
